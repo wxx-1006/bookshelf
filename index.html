@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v7</title>
+<title>我的书架 · v8</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -96,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v7 · ✓ 已看完 · 赠/售 为书籍去向 · 右上角数字是阅读遍数</div>
+      <div class="sub">v8 · ✓ 已看完 · 赠/售 为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -1023,7 +1023,8 @@ function submitEdit(){
 
 function handleAction(e){
   const btn = e.target.closest('[data-act]');
-  if(!btn) return;
+  // select 的点击只用于打开系统下拉，取值交给 change(handleGone)；若在这里 save+render 会销毁节点，弹层瞬间关闭
+  if(!btn || btn.tagName === 'SELECT') return;
   const id = btn.dataset.id, act = btn.dataset.act;
   if(act === 'menu'){
     const box = document.querySelector('[data-actions="' + id + '"]');
