@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v11</title>
+<title>我的书架 · v12</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -96,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v11 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
+      <div class="sub">v12 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -1280,7 +1280,8 @@ function cloudObj(){
     books: books.map(b => ({
       title: String(b.title||''), author: String(b.author||''), category: String(b.category||''),
       finished: !!b.finished, times: Math.max(0, Number(b.times)||0),
-      gone: goneOf(b), goneAt: Number(b.goneAt)||0, note: String(b.note||'')
+      gone: goneOf(b), goneAt: Number(b.goneAt)||0, note: String(b.note||''),
+      updatedAt: Number(b.updatedAt)||0
     }))
   };
 }
@@ -1293,25 +1294,42 @@ function mergeBooks(localArr, remoteObj){
   rb.forEach(r => {
     if(!r || !r.title) return;
     const cur = map.get(r.title);
+    const ru = Number(r.updatedAt)||0;
     if(!cur){
-      const tm = Math.max(0, Number(r.times)||0);
       map.set(r.title, {
         id: uid(), title: String(r.title), author: String(r.author||''), category: String(r.category||''),
-        finished: !!r.finished || tm > 0, times: tm,
-        gone: goneOf(r), goneAt: Number(r.goneAt)||0, note: String(r.note||''), createdAt: Date.now()
+        finished: !!r.finished || (Number(r.times)||0) > 0, times: Math.max(0, Number(r.times)||0),
+        gone: goneOf(r), goneAt: Number(r.goneAt)||0, note: String(r.note||''),
+        updatedAt: ru, createdAt: Date.now()
       });
       changed++;
     }else{
-      const nf = !!cur.finished || !!r.finished || (Number(r.times)||0) > 0;
-      const nt = Math.max(Number(cur.times)||0, Number(r.times)||0);
-      if(nf !== !!cur.finished || nt !== (Number(cur.times)||0)) changed++;
-      cur.finished = nf; cur.times = nt;
-      if((Number(r.goneAt)||0) > (Number(cur.goneAt)||0)){
-        cur.gone = goneOf(r); cur.goneAt = Number(r.goneAt)||0; changed++;
+      const lu = Number(cur.updatedAt)||0;
+      if(ru > lu){
+        // 云端修改更新 → 云端状态覆盖本地（拿最新数据）
+        cur.finished = !!r.finished;
+        cur.times = Math.max(0, Number(r.times)||0);
+        cur.gone = goneOf(r);
+        cur.goneAt = Number(r.goneAt)||0;
+        cur.note = String(r.note||'');
+        if(r.author) cur.author = String(r.author);
+        if(r.category) cur.category = String(r.category);
+        cur.updatedAt = ru;
+        changed++;
+      }else if(ru === lu && ru === 0){
+        // 两侧都是旧数据（无修改时间戳）→ 兼容旧的只增不减
+        const nf = !!cur.finished || !!r.finished || (Number(r.times)||0) > 0;
+        const nt = Math.max(Number(cur.times)||0, Number(r.times)||0);
+        if(nf !== !!cur.finished || nt !== (Number(cur.times)||0)) changed++;
+        cur.finished = nf; cur.times = nt;
+        if((Number(r.goneAt)||0) > (Number(cur.goneAt)||0)){
+          cur.gone = goneOf(r); cur.goneAt = Number(r.goneAt)||0; changed++;
+        }
+        if(!cur.author && r.author) cur.author = r.author;
+        if(!cur.category && r.category) cur.category = r.category;
+        if(!cur.note && r.note) cur.note = r.note;
       }
-      if(!cur.author && r.author) cur.author = r.author;
-      if(!cur.category && r.category) cur.category = r.category;
-      if(!cur.note && r.note) cur.note = r.note;
+      // 本地更新（lu > ru）→ 保持本地，稍后整本推上云端
     }
   });
   return { list: Array.from(map.values()).filter(b => !del.has(b.title)), changed, deleted: Array.from(del) };
