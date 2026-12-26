@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v12</title>
+<title>我的书架 · v13</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -96,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v12 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
+      <div class="sub">v13 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -1257,8 +1257,12 @@ document.getElementById('btn-export').addEventListener('click', () => {
 
 // ===== 多设备云同步（复用赚星账本的私有数据仓库与令牌）=====
 const DATA_REPO = 'wxx-1006/star-points-data';
-const DATA_FILE = 'bookshelf.json';
+// v13 起改用独立数据文件：旧版本页面只会读写旧 bookshelf.json，不再干扰新数据
+const DATA_FILE = 'bookshelf-v2.json';
+const DATA_FILE_OLD = 'bookshelf.json';
 const DATA_API = 'https://api.github.com/repos/' + DATA_REPO + '/contents/' + DATA_FILE;
+const DATA_API_OLD = 'https://api.github.com/repos/' + DATA_REPO + '/contents/' + DATA_FILE_OLD;
+const MIG_KEY = KEY + '_v2_migrated';
 const TOKEN_KEY = 'sp_gh_token';
 const DEL_KEY = KEY + '_deleted';
 let syncTimer, syncBusy = false, syncPending = false, inCloudSync = false;
@@ -1334,11 +1338,11 @@ function mergeBooks(localArr, remoteObj){
   });
   return { list: Array.from(map.values()).filter(b => !del.has(b.title)), changed, deleted: Array.from(del) };
 }
-function ghGet(){
-  const url = DATA_API + '?t=' + Date.now();
+function ghGet(file){
+  const url = 'https://api.github.com/repos/' + DATA_REPO + '/contents/' + (file || DATA_FILE) + '?t=' + Date.now();
   return fetch(url, {cache:'no-store', headers:{'Authorization':'token '+getSyncToken()}})
     .then(r => {
-      if(r.status === 404) return {sha:'', obj:null};
+      if(r.status === 404) return {sha:'', obj:null, notFound:true};
       if(!r.ok) return r.json().then(j => { throw {code:r.status, msg:(j&&j.message)||('HTTP '+r.status)}; })
         .catch(e => { throw (e&&e.code) ? e : {code:r.status}; });
       return r.json().then(meta => {
@@ -1348,10 +1352,10 @@ function ghGet(){
       });
     });
 }
-function ghPut(obj, sha){
+function ghPut(obj, sha, file){
   const body = {message:'bookshelf: sync reading data', content:utf8ToB64(JSON.stringify(obj))};
   if(sha) body.sha = sha;
-  return fetch(DATA_API, {method:'PUT', cache:'no-store',
+  return fetch('https://api.github.com/repos/' + DATA_REPO + '/contents/' + (file || DATA_FILE), {method:'PUT', cache:'no-store',
     headers:{'Authorization':'token '+getSyncToken(),'Content-Type':'application/json'},
     body:JSON.stringify(body)})
     .then(r => {
@@ -1367,6 +1371,19 @@ function cloudSync(){
   syncState('busy','云端同步中…');
   function attempt(n){
     return ghGet().then(g => {
+      if(g.notFound && !localStorage.getItem(MIG_KEY)){
+        // 新数据文件尚未建立：从旧 bookshelf.json 迁移一次（旧版页面此后只碰旧文件，不再污染新数据）
+        localStorage.setItem(MIG_KEY, '1');
+        return ghGet(DATA_FILE_OLD).then(gOld => {
+          const m = mergeBooks(books, gOld.obj);   // gOld.obj 为 null 时合并结果 = 本地数据
+          books = m.list; saveDeleted(m.deleted); save(); render();
+          return ghPut(cloudObj(), '').then(p => {
+            if(p.ok) return true;
+            if(p.code === 409 && n < 3) return attempt(n+1);
+            throw {code:p.code, msg:p.msg};
+          });
+        });
+      }
       const m = mergeBooks(books, g.obj);
       const dirty = (m.changed > 0 || m.list.length !== books.length || m.deleted.length !== localDeleted().length);
       if(dirty){ books = m.list; saveDeleted(m.deleted); save(); render(); }
