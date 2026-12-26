@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v5</title>
+<title>我的书架 · v6</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -42,6 +42,9 @@
   .mark-wrap{position:relative;width:26px;height:26px;flex:0 0 26px;margin-top:1px}
   .mark{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #d7dce5;background:#fff;color:#c2c8d2;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
   .mark.done{background:var(--done);border-color:var(--done);color:#fff;font-weight:700}
+  .mark.gone{background:#64748b;border-color:#64748b;color:#fff;font-size:13px;font-weight:700}
+  .gone-tag{background:#eef2f6;color:#475569;border:1px solid #dbe3ec;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap}
+  .gone-sel{padding:5px 8px;font-size:12px;border-radius:7px}
   .cnt{position:absolute;top:-6px;right:-9px;min-width:17px;height:17px;padding:0 3px;border-radius:99px;border:1.5px solid #fff;background:var(--done);color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center}
   .bk-main{flex:1;min-width:0}
   .bk-title{font-size:15px;font-weight:600;line-height:1.4;word-break:break-word}
@@ -93,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v5 · 书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
+      <div class="sub">v6 · ✓ 已看完 · 赠/售 为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -113,12 +116,14 @@
     <input type="text" id="q" class="search" placeholder="搜索书名 / 作者 / 类别 / 系列 / 备注">
     <select id="filter">
       <option value="all">全部状态</option>
-      <option value="done">已看完</option>
-      <option value="undone">未看完</option>
+      <option value="undone">未看</option>
+      <option value="done">已看</option>
+      <option value="gift">赠送</option>
+      <option value="sold">出售</option>
     </select>
     <select id="cat-filter"><option value="all">全部类别</option></select>
     <select id="sort">
-      <option value="status" selected>未看完优先 · 书名</option>
+      <option value="status" selected>按状态</option>
       <option value="title">按书名</option>
       <option value="new">最近添加</option>
       <option value="author">按作者</option>
@@ -148,6 +153,7 @@
       <div class="field"><label>类别</label><select id="f-category"></select></div>
       <div class="field"><label class="check"><input type="checkbox" id="f-finished"> 已看完</label></div>
       <div class="field"><label>看了几遍</label><input type="number" id="f-times" min="0" step="1" value="0"><div class="hint">0 表示还没完整看完；勾选「已看完」会自动记为 1 遍</div></div>
+      <div class="field"><label>书籍去向</label><select id="f-gone"><option value="">在书架（未处理）</option><option value="出售">出售</option><option value="赠送">赠送</option></select></div>
       <div class="field"><label>备注</label><textarea id="f-note" placeholder="读后感、出版信息、系列等，选填"></textarea></div>
     </div>
     <div class="foot">
@@ -765,20 +771,26 @@ function fillCatSelect(el, current, withAll){
   const valid = withAll ? (keep === 'all' || cats.includes(keep)) : (keep === '' || cats.includes(keep));
   el.value = valid ? keep : (withAll ? 'all' : (cats[0] || ''));
 }
+function goneOf(b){ return (b && (b.gone === '赠送' || b.gone === '出售')) ? b.gone : ''; }
+function statusRank(b){
+  const g = goneOf(b);
+  if(g === '赠送') return 2;
+  if(g === '出售') return 3;
+  return b.finished ? 1 : 0;
+}
 function render(){
   const q = document.getElementById('q').value.trim().toLowerCase();
-  const filter = document.getElementById('filter').value;
+  const filter = document.getElementById('filter').value || 'all';
   syncCatOptions();
   const cat = document.getElementById('cat-filter').value || 'all';
   let list = books.filter(b => {
-    if(filter === 'done' && !b.finished) return false;
-    if(filter === 'undone' && b.finished) return false;
+    if(filter !== 'all' && statusRank(b) !== ({undone:0, done:1, gift:2, sold:3})[filter]) return false;
     if(cat !== 'all' && b.category !== cat) return false;
     if(!q) return true;
     return [b.title, b.author, b.category, b.note].some(v => String(v||'').toLowerCase().includes(q));
   });
   list.sort((a,b) => {
-    if(sortMode === 'status') return (a.finished ? 1 : 0) - (b.finished ? 1 : 0) ||
+    if(sortMode === 'status') return statusRank(a) - statusRank(b) ||
       String(a.title).localeCompare(String(b.title),'zh-CN');
     if(sortMode === 'title') return String(a.title).localeCompare(String(b.title),'zh-CN');
     if(sortMode === 'author') return (a.author ? 0 : 1) - (b.author ? 0 : 1) ||
@@ -789,25 +801,30 @@ function render(){
   });
 
   document.getElementById('st-total').textContent = books.length;
-  document.getElementById('st-done').textContent = books.filter(b => b.finished).length;
-  document.getElementById('st-undone').textContent = books.filter(b => !b.finished).length;
+  document.getElementById('st-done').textContent = books.filter(b => statusRank(b) === 1).length;
+  document.getElementById('st-undone').textContent = books.filter(b => statusRank(b) === 0).length;
   document.getElementById('st-times').textContent = books.reduce((s,b) => s + (Number(b.times)||0), 0);
 
   document.getElementById('list').innerHTML = list.map(b => {
     const times = Number(b.times) || 0;
-    const sub = [b.category ? `<span class="bk-cat">${esc(b.category)}</span>` : '',
+    const gone = goneOf(b);
+    const sub = [gone ? `<span class="gone-tag">已${gone}</span>` : '',
+                 b.category ? `<span class="bk-cat">${esc(b.category)}</span>` : '',
                  b.author ? `<span>${esc(b.author)}</span>` : '',
                  b.note ? `<span>${esc(b.note)}</span>` : ''].filter(Boolean).join('');
+    const mark = gone
+      ? `<button class="mark gone" data-act="menu" data-id="${b.id}" title="已${gone}，点击可撤销或改去向">${gone === '赠送' ? '赠' : '售'}</button>`
+      : `<button class="mark ${b.finished ? 'done' : ''}" data-act="toggle" data-id="${b.id}" title="${b.finished ? '已看完，点击改为未看完' : '未看完，点击标记已看完'}">${b.finished ? '✓' : '○'}</button>`;
     return `<div class="book-row" data-id="${b.id}">
       <span class="mark-wrap">
-        <button class="mark ${b.finished ? 'done' : ''}" data-act="toggle" data-id="${b.id}" title="${b.finished ? '已看完，点击改为未看完' : '未看完，点击标记已看完'}">${b.finished ? '✓' : '○'}</button>
+        ${mark}
         ${times > 0 ? `<button class="cnt" data-act="inc" data-id="${b.id}" title="已看完 ${times} 遍，点击 +1">${times}</button>` : ''}
       </span>
       <div class="bk-main">
         <div class="bk-title">${esc(b.title)}</div>
         ${sub ? `<div class="bk-sub">${sub}</div>` : ''}
       </div>
-      <button class="more" data-act="menu" data-id="${b.id}" title="遍数 / 编辑 / 删除">⋯</button>
+      <button class="more" data-act="menu" data-id="${b.id}" title="遍数 / 编辑 / 书籍去向">⋯</button>
       <div class="bk-actions" data-actions="${b.id}" style="display:none">
         <span class="times">
           <button data-act="dec" data-id="${b.id}" title="减一遍">−</button>
@@ -815,7 +832,12 @@ function render(){
           <button data-act="inc" data-id="${b.id}" title="加一遍">+</button> 遍
         </span>
         <button data-act="edit" data-id="${b.id}">编辑</button>
-        <button class="danger" data-act="del" data-id="${b.id}">删除</button>
+        <select class="gone-sel" data-act="gone" data-id="${b.id}" title="设置书籍去向">
+          <option value="">书籍去向</option>
+          <option value="出售"${gone === '出售' ? ' selected' : ''}>出售</option>
+          <option value="赠送"${gone === '赠送' ? ' selected' : ''}>赠送</option>
+        </select>
+        ${gone ? `<button data-act="ungone" data-id="${b.id}">撤销去向</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -838,6 +860,7 @@ function openEdit(id){
   if(b && b.category && !CATS.includes(b.category)) document.getElementById('f-category').value = b.category;
   document.getElementById('f-finished').checked = b ? !!b.finished : false;
   document.getElementById('f-times').value = b ? (Number(b.times)||0) : 0;
+  document.getElementById('f-gone').value = b ? goneOf(b) : '';
   document.getElementById('f-note').value = b ? (b.note||'') : '';
   document.getElementById('mask-edit').classList.add('show');
   setTimeout(() => document.getElementById('f-title').focus(), 30);
@@ -853,7 +876,8 @@ function submitEdit(){
   const data = {
     title, author: document.getElementById('f-author').value.trim(),
     category: document.getElementById('f-category').value.trim(),
-    finished, times, note: document.getElementById('f-note').value.trim()
+    finished, times, gone: document.getElementById('f-gone').value,
+    goneAt: Date.now(), note: document.getElementById('f-note').value.trim()
   };
   const id = document.getElementById('f-id').value;
   if(id){
@@ -890,15 +914,25 @@ function handleAction(e){
     b.times = Math.max(0, (Number(b.times)||0) - 1);
   }else if(act === 'edit'){
     openEdit(id); return;
-  }else if(act === 'del'){
-    if(!confirm('确定删除《' + b.title + '》吗？')) return;
-    const del = localDeleted();
-    if(!del.includes(b.title)){ del.push(b.title); saveDeleted(del); }
-    books = books.filter(x => x.id !== id);
-    toast('已删除《' + b.title + '》');
+  }else if(act === 'ungone'){
+    b.gone = '';
+    b.goneAt = Date.now();
+    toast('已撤销《' + b.title + '》的去向');
   }
   b.updatedAt = Date.now();
   save(); render();
+}
+function handleGone(e){
+  const sel = e.target.closest('[data-act="gone"]');
+  if(!sel) return;
+  const b = books.find(x => x.id === sel.dataset.id);
+  if(!b) return;
+  const g = sel.value === '出售' || sel.value === '赠送' ? sel.value : '';
+  b.gone = g;
+  b.goneAt = Date.now();
+  b.updatedAt = Date.now();
+  save(); render();
+  if(g) toast('《' + b.title + '》已标记为' + g);
 }
 
 function parseLines(text){
@@ -935,6 +969,7 @@ document.getElementById('filter').addEventListener('change', render);
 document.getElementById('cat-filter').addEventListener('change', render);
 document.getElementById('sort').addEventListener('change', e => { sortMode = e.target.value; render(); });
 document.getElementById('list').addEventListener('click', handleAction);
+document.getElementById('list').addEventListener('change', handleGone);
 document.getElementById('btn-add').addEventListener('click', () => openEdit(''));
 document.getElementById('btn-add-empty').addEventListener('click', () => openEdit(''));
 document.getElementById('btn-edit-cancel').addEventListener('click', closeEdit);
@@ -1010,7 +1045,8 @@ function cloudObj(){
     v: 1, updatedAt: Date.now(), deleted: localDeleted(),
     books: books.map(b => ({
       title: String(b.title||''), author: String(b.author||''), category: String(b.category||''),
-      finished: !!b.finished, times: Math.max(0, Number(b.times)||0), note: String(b.note||'')
+      finished: !!b.finished, times: Math.max(0, Number(b.times)||0),
+      gone: goneOf(b), goneAt: Number(b.goneAt)||0, note: String(b.note||'')
     }))
   };
 }
@@ -1027,7 +1063,8 @@ function mergeBooks(localArr, remoteObj){
       const tm = Math.max(0, Number(r.times)||0);
       map.set(r.title, {
         id: uid(), title: String(r.title), author: String(r.author||''), category: String(r.category||''),
-        finished: !!r.finished || tm > 0, times: tm, note: String(r.note||''), createdAt: Date.now()
+        finished: !!r.finished || tm > 0, times: tm,
+        gone: goneOf(r), goneAt: Number(r.goneAt)||0, note: String(r.note||''), createdAt: Date.now()
       });
       changed++;
     }else{
@@ -1035,6 +1072,9 @@ function mergeBooks(localArr, remoteObj){
       const nt = Math.max(Number(cur.times)||0, Number(r.times)||0);
       if(nf !== !!cur.finished || nt !== (Number(cur.times)||0)) changed++;
       cur.finished = nf; cur.times = nt;
+      if((Number(r.goneAt)||0) > (Number(cur.goneAt)||0)){
+        cur.gone = goneOf(r); cur.goneAt = Number(r.goneAt)||0; changed++;
+      }
       if(!cur.author && r.author) cur.author = r.author;
       if(!cur.category && r.category) cur.category = r.category;
       if(!cur.note && r.note) cur.note = r.note;
