@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v8</title>
+<title>我的书架 · v9</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -96,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v8 · ✓ 已看完 · 赠/售 为书籍去向 · 右上角数字是阅读遍数</div>
+      <div class="sub">v9 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -120,6 +120,7 @@
       <option value="done">已看</option>
       <option value="gift">赠送</option>
       <option value="sold">出售</option>
+      <option value="discard">丢弃</option>
     </select>
     <select id="cat-filter"><option value="all">全部类别</option></select>
     <select id="sort">
@@ -153,7 +154,7 @@
       <div class="field"><label>类别</label><select id="f-category"></select></div>
       <div class="field"><label class="check"><input type="checkbox" id="f-finished"> 已看完</label></div>
       <div class="field"><label>看了几遍</label><input type="number" id="f-times" min="0" step="1" value="0"><div class="hint">0 表示还没完整看完；勾选「已看完」会自动记为 1 遍</div></div>
-      <div class="field"><label>书籍去向</label><select id="f-gone"><option value="">在书架（未处理）</option><option value="出售">出售</option><option value="赠送">赠送</option></select></div>
+      <div class="field"><label>书籍去向</label><select id="f-gone"><option value="">在书架（未处理）</option><option value="出售">出售</option><option value="赠送">赠送</option><option value="丢弃">丢弃</option></select></div>
       <div class="field"><label>备注</label><textarea id="f-note" placeholder="读后感、出版信息、系列等，选填"></textarea></div>
     </div>
     <div class="foot">
@@ -901,11 +902,12 @@ function fillCatSelect(el, current, withAll){
   const valid = withAll ? (keep === 'all' || cats.includes(keep)) : (keep === '' || cats.includes(keep));
   el.value = valid ? keep : (withAll ? 'all' : (cats[0] || ''));
 }
-function goneOf(b){ return (b && (b.gone === '赠送' || b.gone === '出售')) ? b.gone : ''; }
+function goneOf(b){ return (b && (b.gone === '赠送' || b.gone === '出售' || b.gone === '丢弃')) ? b.gone : ''; }
 function statusRank(b){
   const g = goneOf(b);
   if(g === '赠送') return 2;
   if(g === '出售') return 3;
+  if(g === '丢弃') return 4;
   return b.finished ? 1 : 0;
 }
 function render(){
@@ -914,7 +916,7 @@ function render(){
   syncCatOptions();
   const cat = document.getElementById('cat-filter').value || 'all';
   let list = books.filter(b => {
-    if(filter !== 'all' && statusRank(b) !== ({undone:0, done:1, gift:2, sold:3})[filter]) return false;
+    if(filter !== 'all' && statusRank(b) !== ({undone:0, done:1, gift:2, sold:3, discard:4})[filter]) return false;
     if(cat !== 'all' && b.category !== cat) return false;
     if(!q) return true;
     return [b.title, b.author, b.category, b.note].some(v => String(v||'').toLowerCase().includes(q));
@@ -943,7 +945,7 @@ function render(){
                  b.author ? `<span>${esc(b.author)}</span>` : '',
                  b.note ? `<span>${esc(b.note)}</span>` : ''].filter(Boolean).join('');
     const mark = gone
-      ? `<button class="mark gone" data-act="menu" data-id="${b.id}" title="已${gone}，点击可撤销或改去向">${gone === '赠送' ? '赠' : '售'}</button>`
+      ? `<button class="mark gone" data-act="menu" data-id="${b.id}" title="已${gone}，点击可撤销或改去向">${gone === '赠送' ? '赠' : gone === '丢弃' ? '弃' : '售'}</button>`
       : `<button class="mark ${b.finished ? 'done' : ''}" data-act="toggle" data-id="${b.id}" title="${b.finished ? '已看完，点击改为未看完' : '未看完，点击标记已看完'}">${b.finished ? '✓' : '○'}</button>`;
     return `<div class="book-row" data-id="${b.id}">
       <span class="mark-wrap">
@@ -966,6 +968,7 @@ function render(){
           <option value="">书籍去向</option>
           <option value="出售"${gone === '出售' ? ' selected' : ''}>出售</option>
           <option value="赠送"${gone === '赠送' ? ' selected' : ''}>赠送</option>
+          <option value="丢弃"${gone === '丢弃' ? ' selected' : ''}>丢弃</option>
         </select>
         ${gone ? `<button data-act="ungone" data-id="${b.id}">撤销去向</button>` : ''}
       </div>
@@ -1058,7 +1061,7 @@ function handleGone(e){
   if(!sel) return;
   const b = books.find(x => x.id === sel.dataset.id);
   if(!b) return;
-  const g = sel.value === '出售' || sel.value === '赠送' ? sel.value : '';
+  const g = ['出售','赠送','丢弃'].includes(sel.value) ? sel.value : '';
   b.gone = g;
   b.goneAt = Date.now();
   b.updatedAt = Date.now();
