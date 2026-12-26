@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v3</title>
+<title>我的书架 · v4</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -72,6 +72,12 @@
   .hint{color:var(--muted);font-size:12px;margin-top:6px}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#1f2329;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:99;font-size:13px;max-width:90vw;text-align:center}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .sync-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .sync-st{font-size:12px;color:var(--muted)}
+  .sync-st.ok{color:var(--done)}
+  .sync-st.err{color:var(--danger)}
+  .sync-st.busy{color:var(--primary)}
+  .mini-btn{padding:5px 10px;font-size:12px}
   @media(min-width:640px){
     .wrap{padding:24px 16px 60px}
     h1{font-size:24px}
@@ -87,9 +93,13 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v3 · 书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
+      <div class="sub">v4 · 书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
     </div>
-    <div class="sub" id="save-tip"></div>
+    <div class="sync-bar">
+      <span class="sync-st off" id="sync-status">未开启云同步</span>
+      <button class="mini-btn" id="btn-sync">云同步</button>
+      <div class="sub" id="save-tip"></div>
+    </div>
   </header>
 
   <div class="stats">
@@ -166,6 +176,26 @@
     <div class="foot">
       <button id="btn-batch-cancel">关闭</button>
       <button class="primary" id="btn-batch-run">导入书单</button>
+    </div>
+  </div>
+</div>
+
+<!-- 云同步设置 -->
+<div class="mask" id="mask-sync">
+  <div class="modal">
+    <h2>多设备云同步</h2>
+    <div class="body">
+      <div class="field">
+        <label>GitHub Token（复用「赚星账本」的令牌）</label>
+        <input type="password" id="sync-token" placeholder="github_pat_ 开头" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="hint">与赚星账本共用私有数据仓库 wxx-1006/star-points-data 中的独立文件 bookshelf.json，不影响账本/打卡/专注等数据。同一域名下已填过的令牌会自动读取，无需重复输入；令牌只保存在本机浏览器，不写入代码。</div>
+      </div>
+      <div class="hint" id="sync-detail">合并规则：以书名为键，已看完与遍数只增不减；删除会同步到另一台设备。</div>
+    </div>
+    <div class="foot">
+      <button id="btn-sync-clear">清除令牌</button>
+      <button id="btn-sync-cancel">关闭</button>
+      <button class="primary" id="btn-sync-save">保存并同步</button>
     </div>
   </div>
 </div>
@@ -695,6 +725,7 @@ function save(){
     localStorage.setItem(KEY, JSON.stringify(books));
     document.getElementById('save-tip').textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   }catch(e){ toast('保存失败：浏览器存储空间不足或被禁用'); }
+  if(!inCloudSync) scheduleSync();
 }
 function esc(s){
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -858,6 +889,8 @@ function handleAction(e){
     openEdit(id); return;
   }else if(act === 'del'){
     if(!confirm('确定删除《' + b.title + '》吗？')) return;
+    const del = localDeleted();
+    if(!del.includes(b.title)){ del.push(b.title); saveDeleted(del); }
     books = books.filter(x => x.id !== id);
     toast('已删除《' + b.title + '》');
   }
@@ -938,9 +971,8 @@ document.getElementById('batch-file').addEventListener('change', e => {
         });
         count++;
       });
+      saveDeleted(localDeleted().filter(t => !books.some(b => b.title === t)));
       save(); render();
-      document.getElementById('mask-batch').classList.remove('show');
-      toast('从备份恢复 ' + count + ' 本');
     }catch(err){ toast('JSON 文件格式不对，导入失败'); }
     e.target.value = '';
   };
@@ -951,8 +983,145 @@ document.getElementById('btn-export').addEventListener('click', () => {
   exportJSON();
 });
 
+// ===== 多设备云同步（复用赚星账本的私有数据仓库与令牌）=====
+const DATA_REPO = 'wxx-1006/star-points-data';
+const DATA_FILE = 'bookshelf.json';
+const DATA_API = 'https://api.github.com/repos/' + DATA_REPO + '/contents/' + DATA_FILE;
+const TOKEN_KEY = 'sp_gh_token';
+const DEL_KEY = KEY + '_deleted';
+let syncTimer, syncBusy = false, syncPending = false, inCloudSync = false;
+
+function getSyncToken(){ try{ return localStorage.getItem(TOKEN_KEY) || ''; }catch(e){ return ''; } }
+function setSyncToken(t){ try{ if(t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); }catch(e){} }
+function localDeleted(){ try{ const a = JSON.parse(localStorage.getItem(DEL_KEY)||'[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+function saveDeleted(a){ try{ localStorage.setItem(DEL_KEY, JSON.stringify(a)); }catch(e){} }
+function b64ToUtf8(b64){ return decodeURIComponent(escape(atob(String(b64).replace(/\s/g,'')))); }
+function utf8ToB64(str){ return btoa(unescape(encodeURIComponent(str))); }
+function syncState(cls, txt){
+  const el = document.getElementById('sync-status');
+  el.className = 'sync-st ' + cls;
+  el.textContent = txt;
+}
+function cloudObj(){
+  return {
+    v: 1, updatedAt: Date.now(), deleted: localDeleted(),
+    books: books.map(b => ({
+      title: String(b.title||''), author: String(b.author||''), category: String(b.category||''),
+      finished: !!b.finished, times: Math.max(0, Number(b.times)||0), note: String(b.note||'')
+    }))
+  };
+}
+function mergeBooks(localArr, remoteObj){
+  const del = new Set(localDeleted().concat(remoteObj && Array.isArray(remoteObj.deleted) ? remoteObj.deleted : []));
+  const map = new Map();
+  (localArr || []).forEach(b => { if(b && b.title) map.set(b.title, Object.assign({}, b)); });
+  let changed = 0;
+  const rb = (remoteObj && Array.isArray(remoteObj.books)) ? remoteObj.books : [];
+  rb.forEach(r => {
+    if(!r || !r.title) return;
+    const cur = map.get(r.title);
+    if(!cur){
+      const tm = Math.max(0, Number(r.times)||0);
+      map.set(r.title, {
+        id: uid(), title: String(r.title), author: String(r.author||''), category: String(r.category||''),
+        finished: !!r.finished || tm > 0, times: tm, note: String(r.note||''), createdAt: Date.now()
+      });
+      changed++;
+    }else{
+      const nf = !!cur.finished || !!r.finished || (Number(r.times)||0) > 0;
+      const nt = Math.max(Number(cur.times)||0, Number(r.times)||0);
+      if(nf !== !!cur.finished || nt !== (Number(cur.times)||0)) changed++;
+      cur.finished = nf; cur.times = nt;
+      if(!cur.author && r.author) cur.author = r.author;
+      if(!cur.category && r.category) cur.category = r.category;
+      if(!cur.note && r.note) cur.note = r.note;
+    }
+  });
+  return { list: Array.from(map.values()).filter(b => !del.has(b.title)), changed, deleted: Array.from(del) };
+}
+function ghGet(){
+  const url = DATA_API + '?t=' + Date.now();
+  return fetch(url, {cache:'no-store', headers:{'Authorization':'token '+getSyncToken()}})
+    .then(r => {
+      if(r.status === 404) return {sha:'', obj:null};
+      if(!r.ok) return r.json().then(j => { throw {code:r.status, msg:(j&&j.message)||('HTTP '+r.status)}; })
+        .catch(e => { throw (e&&e.code) ? e : {code:r.status}; });
+      return r.json().then(meta => {
+        let obj = null;
+        if(meta.content){ try{ obj = JSON.parse(b64ToUtf8(meta.content)); }catch(e){} }
+        return {sha: meta.sha || '', obj};
+      });
+    });
+}
+function ghPut(obj, sha){
+  const body = {message:'bookshelf: sync reading data', content:utf8ToB64(JSON.stringify(obj))};
+  if(sha) body.sha = sha;
+  return fetch(DATA_API, {method:'PUT', cache:'no-store',
+    headers:{'Authorization':'token '+getSyncToken(),'Content-Type':'application/json'},
+    body:JSON.stringify(body)})
+    .then(r => {
+      if(r.ok) return r.json().then(j => ({ok:true, sha:(j&&j.content&&j.content.sha)||''})).catch(() => ({ok:true, sha:''}));
+      return r.json().then(j => ({ok:false, code:r.status, msg:(j&&j.message)||('HTTP '+r.status)}))
+        .catch(() => ({ok:false, code:r.status}));
+    });
+}
+function cloudSync(){
+  if(!getSyncToken()){ syncState('off','未开启云同步'); return Promise.resolve(); }
+  if(syncBusy){ syncPending = true; return Promise.resolve(); }
+  syncBusy = true; inCloudSync = true;
+  syncState('busy','云端同步中…');
+  function attempt(n){
+    return ghGet().then(g => {
+      const m = mergeBooks(books, g.obj);
+      const dirty = (m.changed > 0 || m.list.length !== books.length || m.deleted.length !== localDeleted().length);
+      if(dirty){ books = m.list; saveDeleted(m.deleted); save(); render(); }
+      return ghPut(cloudObj(), g.sha).then(p => {
+        if(p.ok) return true;
+        if(p.code === 409 && n < 3) return attempt(n+1);
+        throw {code:p.code, msg:p.msg};
+      });
+    });
+  }
+  return attempt(0)
+    .then(() => syncState('ok','✓ 云端已同步 ' + new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})))
+    .catch(e => {
+      const msg = (e && e.code === 401) ? 'token 无效或无权限' : ((e && e.msg) || '网络异常');
+      syncState('err','⚠ 同步失败：' + msg);
+    })
+    .then(() => {
+      syncBusy = false; inCloudSync = false;
+      if(syncPending){ syncPending = false; cloudSync(); }
+    });
+}
+function scheduleSync(){
+  if(!getSyncToken()){ syncState('off','未开启云同步'); return; }
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(cloudSync, 800);
+}
+function openSync(){
+  document.getElementById('sync-token').value = getSyncToken();
+  document.getElementById('mask-sync').classList.add('show');
+}
+function closeSync(){ document.getElementById('mask-sync').classList.remove('show'); }
+
+document.getElementById('btn-sync').addEventListener('click', openSync);
+document.getElementById('btn-sync-cancel').addEventListener('click', closeSync);
+document.getElementById('mask-sync').addEventListener('click', e => { if(e.target.id === 'mask-sync') closeSync(); });
+document.getElementById('btn-sync-save').addEventListener('click', () => {
+  const t = document.getElementById('sync-token').value.trim();
+  if(!t){ toast('请先填入令牌'); return; }
+  setSyncToken(t); closeSync(); cloudSync();
+});
+document.getElementById('btn-sync-clear').addEventListener('click', () => {
+  setSyncToken(''); syncState('off','未开启云同步'); closeSync(); toast('已清除本机令牌，云端数据保留');
+});
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && getSyncToken()) cloudSync();
+});
+
 render();
-save();
+inCloudSync = true; save(); inCloudSync = false;
+if(getSyncToken()) cloudSync(); else syncState('off','未开启云同步');
 </script>
 </body>
 </html>
