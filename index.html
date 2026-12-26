@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>我的书架</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
+    --primary:#2563eb; --primary-hover:#1d4ed8; --done:#15803d; --undone:#b45309;
+    --danger:#dc2626; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-tap-highlight-color:transparent}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 10px 44px}
+  header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.4px}
+  .sub{color:var(--muted);font-size:12px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:8px 6px;text-align:center}
+  .stat .num{font-size:19px;font-weight:700;line-height:1.2}
+  .stat .lbl{color:var(--muted);font-size:11px;margin-top:2px;white-space:nowrap}
+  .toolbar{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  input,select,textarea,button{font:inherit}
+  .search{flex:1 1 100%;width:100%}
+  input[type=text],input[type=number],select,textarea{
+    border:1px solid #d7dce5;border-radius:8px;padding:8px 10px;background:#fff;color:var(--text);outline:none;min-width:0;max-width:100%
+  }
+  input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .toolbar select{flex:1 1 28%;font-size:13px;padding:8px 4px}
+  .toolbar button{flex:1 1 28%;padding:8px 6px;font-size:13px}
+  button{border:1px solid #d7dce5;border-radius:8px;background:#fff;color:var(--text);cursor:pointer;white-space:nowrap;line-height:1.3}
+  button:hover{border-color:#b9c1cf;background:#f9fafb}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+  button.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+  button.danger{color:var(--danger)}
+  .book-list{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .book-row{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .book-row:last-child{border-bottom:none}
+  .book-row:hover{background:#fafbff}
+  .mark-wrap{position:relative;width:26px;height:26px;flex:0 0 26px;margin-top:1px}
+  .mark{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #d7dce5;background:#fff;color:#c2c8d2;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
+  .mark.done{background:var(--done);border-color:var(--done);color:#fff;font-weight:700}
+  .cnt{position:absolute;top:-6px;right:-9px;min-width:17px;height:17px;padding:0 3px;border-radius:99px;border:1.5px solid #fff;background:var(--done);color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center}
+  .bk-main{flex:1;min-width:0}
+  .bk-title{font-size:15px;font-weight:600;line-height:1.4;word-break:break-word}
+  .bk-sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:3px;font-size:12px;color:var(--muted)}
+  .bk-cat{background:#f1f5f9;color:#475569;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap}
+  .more{width:28px;height:28px;padding:0;border:none;background:transparent;color:var(--muted);font-size:19px;line-height:1;flex:0 0 28px}
+  .bk-actions{flex-basis:100%;display:flex;gap:8px;align-items:center;justify-content:flex-end;padding-top:8px;border-top:1px dashed var(--line)}
+  .bk-actions button{padding:5px 10px;font-size:12px}
+  .times{display:inline-flex;align-items:center;gap:6px;margin-right:auto;font-size:12px;color:var(--muted)}
+  .times b{min-width:18px;text-align:center;font-size:14px;color:var(--text)}
+  .times button{width:26px;height:26px;padding:0;line-height:1;font-size:15px}
+  .empty{padding:50px 20px;text-align:center;color:var(--muted)}
+  .empty .big{font-size:36px;margin-bottom:8px}
+  .empty p{margin:0 0 14px;font-size:13px}
+  .mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:14px;z-index:50}
+  .mask.show{display:flex}
+  .modal{background:#fff;border-radius:12px;width:100%;max-width:460px;max-height:90vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.18)}
+  .modal h2{margin:0;padding:16px 18px;border-bottom:1px solid var(--line);font-size:17px}
+  .modal .body{padding:16px 18px}
+  .modal .foot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .modal .foot button{flex:0 0 auto;padding:8px 18px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .field input[type=text],.field input[type=number],.field textarea,.field select{width:100%}
+  .field textarea{resize:vertical;min-height:100px;white-space:normal;line-height:1.6}
+  .check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+  .check input{width:16px;height:16px;accent-color:var(--primary)}
+  .hint{color:var(--muted);font-size:12px;margin-top:6px}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#1f2329;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:99;font-size:13px;max-width:90vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(min-width:640px){
+    .wrap{padding:24px 16px 60px}
+    h1{font-size:24px}
+    .stat .num{font-size:22px}
+    .stat .lbl{font-size:12px}
+    .toolbar select,.toolbar button{flex:0 0 auto;padding:8px 12px}
+    .toolbar .search{flex:1 1 220px;width:auto}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>我的书架</h1>
+      <div class="sub">书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
+    </div>
+    <div class="sub" id="save-tip"></div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="num" id="st-total">0</div><div class="lbl">全部书籍</div></div>
+    <div class="stat"><div class="num" id="st-done" style="color:var(--done)">0</div><div class="lbl">已看完</div></div>
+    <div class="stat"><div class="num" id="st-undone" style="color:var(--undone)">0</div><div class="lbl">未看完</div></div>
+    <div class="stat"><div class="num" id="st-times">0</div><div class="lbl">累计遍数</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="q" class="search" placeholder="搜索书名 / 作者 / 类别 / 系列 / 备注">
+    <select id="filter">
+      <option value="all">全部状态</option>
+      <option value="done">已看完</option>
+      <option value="undone">未看完</option>
+    </select>
+    <select id="cat-filter"><option value="all">全部类别</option></select>
+    <select id="sort">
+      <option value="new">最近添加</option>
+      <option value="title">按书名</option>
+      <option value="author">按作者</option>
+      <option value="times">按遍数（多→少）</option>
+    </select>
+    <button class="primary" id="btn-add">+ 添加书籍</button>
+    <button id="btn-batch">批量导入</button>
+    <button id="btn-export">导出</button>
+  </div>
+
+  <div class="book-list" id="list"></div>
+  <div class="empty" id="empty" style="display:none">
+    <div class="big">📚</div>
+    <p id="empty-msg">书架上还没有书，点「添加书籍」或用「批量导入」一次录进来</p>
+    <button class="primary" id="btn-add-empty">+ 添加第一本书</button>
+  </div>
+</div>
+
+<!-- 新增 / 编辑 -->
+<div class="mask" id="mask-edit">
+  <div class="modal">
+    <h2 id="edit-title">添加书籍</h2>
+    <div class="body">
+      <input type="hidden" id="f-id">
+      <div class="field"><label>书名 *</label><input type="text" id="f-title" placeholder="例如：不一样的卡梅拉·我想去看海"></div>
+      <div class="field"><label>作者</label><input type="text" id="f-author" placeholder="选填"></div>
+      <div class="field"><label>类别</label><select id="f-category"></select></div>
+      <div class="field"><label class="check"><input type="checkbox" id="f-finished"> 已看完</label></div>
+      <div class="field"><label>看了几遍</label><input type="number" id="f-times" min="0" step="1" value="0"><div class="hint">0 表示还没完整看完；勾选「已看完」会自动记为 1 遍</div></div>
+      <div class="field"><label>备注</label><textarea id="f-note" placeholder="读后感、出版信息、系列等，选填"></textarea></div>
+    </div>
+    <div class="foot">
+      <button id="btn-edit-cancel">取消</button>
+      <button class="primary" id="btn-edit-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量导入 / 导出 -->
+<div class="mask" id="mask-batch">
+  <div class="modal">
+    <h2>批量导入 / 备份</h2>
+    <div class="body">
+      <div class="field">
+        <label>粘贴书单，每行一本</label>
+        <textarea id="batch-text" placeholder="书名 | 作者 | 类别 | 遍数 | 已看完(1/0)
+不一样的卡梅拉·我想去看海 | 约里波瓦 | 文学故事 | 1 | 1
+人类简史 | 尤瓦尔·赫拉利 | 历史人文 | 1"></textarea>
+        <div class="hint">只填书名也可以；用竖线 | 分隔时依次对应：书名、作者、类别、遍数、是否看完（1=已看完）。重复书名会跳过。</div>
+      </div>
+      <div class="field">
+        <label>或从 JSON 备份恢复</label>
+        <input type="file" id="batch-file" accept=".json,application/json">
+      </div>
+    </div>
+    <div class="foot">
+      <button id="btn-batch-cancel">关闭</button>
+      <button class="primary" id="btn-batch-run">导入书单</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let toastTimer;
+const KEY = 'my_bookshelf_v3';
+const INITIAL_BOOKS = [
+  ["意林合订本 2024.1-6", "意林杂志社", "期刊杂志", 0, "意林·总第80卷"],
+  ["意林合订本 2023.19-24", "意林杂志社", "期刊杂志", 0, "意林·总第79卷"],
+  ["意林合订本 2023.13-18", "意林杂志社", "期刊杂志", 0, "意林·总第78卷"],
+  ["意林合订本 2023.07-12", "意林杂志社", "期刊杂志", 0, "意林·总第77卷"],
+  ["意林合订本 2023.01-06", "意林杂志社", "期刊杂志", 0, "意林·总第76卷"],
+  ["沟通的方法", "脱不花", "亲子教育", 0, ""],
+  ["如何说孩子才会听 怎么听孩子才肯说", "阿黛尔·法伯 / 伊莱恩·玛兹丽施", "亲子教育", 0, ""],
+  ["我的大学", "高尔基", "文学故事", 0, "袁群译"],
+  ["慢煮生活", "汪曾祺", "文学故事", 0, ""],
+  ["许渊冲译白居易诗选", "白居易", "历史人文", 0, "许渊冲译"],
+  ["《中国思想家评传》简明读本", "南京大学出版社", "历史人文", 0, "石涛"],
+  ["何必等来生", "燕子", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·叶圣陶作品精选", "叶圣陶", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·萧红作品精选", "萧红", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·鲁迅作品精选", "鲁迅", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·朱自清作品精选", "朱自清", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·老舍作品精选", "老舍", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·汪曾祺作品精选", "汪曾祺", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·凌叔华作品精选", "凌叔华", "文学故事", 0, ""],
+  ["儿童文学名家经典作品集·茅盾作品精选", "茅盾", "文学故事", 0, ""],
+  ["就喜欢你看不惯我又干不掉我的样子 1", "白茶", "文学故事", 0, "吾皇万睡"],
+  ["就喜欢你看不惯我又干不掉我的样子 2", "白茶", "文学故事", 0, "吾皇万睡"],
+  ["诗词歌赋少年游", "张向荣", "历史人文", 0, ""],
+  ["外婆", "伍剑", "文学故事", 0, ""],
+  ["三十六只蜂箱", "伍剑", "文学故事", 0, ""],
+  ["一年级大个子二年级小个子", "古田足日", "文学故事", 1, "注音版"],
+  ["不一样的卡梅拉·我想去看海", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我想有颗星星", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我想有个弟弟", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我去找回太阳", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我不是胆小鬼", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我要救出贝里奥", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我要挑战魔法屋", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我上了冰淇淋岛", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我要找到朗朗", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["不一样的卡梅拉·我好喜欢她", "克利斯提昂·约里波瓦", "文学故事", 1, ""],
+  ["八十天环游世界", "凡尔纳", "文学故事", 0, ""],
+  ["骆驼祥子", "老舍", "文学故事", 0, ""],
+  ["假如给我三天光明", "海伦·凯勒", "文学故事", 0, ""],
+  ["童年", "高尔基", "文学故事", 0, ""],
+  ["汤姆叔叔的小屋", "斯托夫人", "文学故事", 0, ""],
+  ["契诃夫短篇小说选", "契诃夫", "文学故事", 0, ""],
+  ["朝花夕拾", "鲁迅", "文学故事", 0, ""],
+  ["一诺千金", "秦文君", "文学故事", 0, ""],
+  ["鲁迅专集·故乡", "鲁迅", "文学故事", 0, ""],
+  ["城南旧事", "林海音", "文学故事", 0, ""],
+  ["鬼谷子", "鬼谷子", "文学故事", 0, ""],
+  ["地球的故事", "房龙", "文学故事", 0, ""],
+  ["穿过地平线", "李四光", "文学故事", 0, ""],
+  ["建座瓷窑送给你", "彭学军", "文学故事", 0, ""],
+  ["查令十字街84号", "海莲·汉芙", "文学故事", 0, ""],
+  ["麦田里的守望者", "塞林格", "文学故事", 0, ""],
+  ["冬牧场", "李娟", "文学故事", 0, ""],
+  ["2018", "刘慈欣", "文学故事", 0, ""],
+  ["三只小猪", "", "文学故事", 0, ""],
+  ["长袜子皮皮", "林格伦", "文学故事", 0, ""],
+  ["丑小鸭", "安徒生", "文学故事", 0, ""],
+  ["细菌世界历险记", "高士其", "文学故事", 0, ""],
+  ["灰尘的旅行", "高士其", "文学故事", 0, ""],
+  ["爷爷的爷爷哪里来", "贾兰坡", "文学故事", 0, ""],
+  ["小王子", "圣埃克苏佩里", "文学故事", 0, ""],
+  ["爱的教育", "亚米契斯", "文学故事", 0, ""],
+  ["宝葫芦的秘密", "张天翼", "文学故事", 0, ""],
+  ["稻草人", "叶圣陶", "文学故事", 0, ""],
+  ["青铜葵花", "曹文轩", "文学故事", 0, ""],
+  ["草房子", "曹文轩", "文学故事", 0, ""],
+  ["鲁西西传", "郑渊洁", "文学故事", 0, ""],
+  ["皮皮鲁和鲁西西", "郑渊洁", "文学故事", 0, ""],
+  ["怪老头儿", "孙幼军", "文学故事", 0, ""],
+  ["小布头奇遇记", "孙幼军", "文学故事", 0, ""],
+  ["小灵通漫游未来", "叶永烈", "文学故事", 1, ""],
+  ["西顿动物小说全集·乌鸦大队长银斑点", "西顿", "文学故事", 0, ""],
+  ["西顿动物小说全集·春田狐", "西顿", "文学故事", 0, ""],
+  ["曹文轩精品集·稻香渡", "曹文轩", "文学故事", 0, ""],
+  ["曹文轩精品集·饥饿的冬季", "曹文轩", "文学故事", 0, ""],
+  ["沈石溪动物小说·狮王的崛起", "沈石溪", "文学故事", 0, ""],
+  ["沈石溪动物小说·雪山之神", "沈石溪", "文学故事", 0, ""],
+  ["沈石溪动物小说·灵动的生存大师", "沈石溪", "文学故事", 0, ""],
+  ["动物小说大师·荒野的呼唤", "杰克·伦敦 等", "文学故事", 0, ""],
+  ["动物小说大师·大森林", "杰克·伦敦 等", "文学故事", 0, ""],
+  ["动物小说大师·山精灵普克", "杰克·伦敦 等", "文学故事", 0, ""],
+  ["杨红樱注音童书·最美的一课", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·亲爱的笨笨猪", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·没有尾巴的狼", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·流浪狗和流浪猫", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·森林谜案", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·沙漠运动会", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱注音童书·最后的晚餐", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱童话·保姆狗的阴谋", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱童话·樱桃沟的春天", "杨红樱", "文学故事", 0, ""],
+  ["杨红樱童话·能闻出孩子味儿的乌龟", "杨红樱", "文学故事", 0, ""],
+  ["猫武士·初入族群", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·学徒生活", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·追踪之旅", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·冰雪考验", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·隐秘支援", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·真相大白", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·烈火危机", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·重在肩上", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·力挽狂澜", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·千钧一发", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·风起云涌", "艾琳·亨特", "文学故事", 0, ""],
+  ["猫武士·曙光再现", "艾琳·亨特", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·魔药", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·聪明饭", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·爸爸变小记", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·爸爸被盗版", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·神仙爸爸", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·愿望星", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·我会七十二变", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·超能缩小枪", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·植物也疯狂", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·天才制造机", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·返老还童", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·追击章鱼王子", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·纳米变形人", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·动物语音机", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·我变成了巨人", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·少年魔法师", "杨鹏", "文学故事", 0, ""],
+  ["装在口袋里的爸爸·超级大脑", "杨鹏", "文学故事", 0, ""],
+  ["凡尔纳科幻三部曲·格兰特船长的儿女", "凡尔纳", "文学故事", 0, ""],
+  ["凡尔纳科幻三部曲·神秘岛", "凡尔纳", "文学故事", 0, ""],
+  ["哈利·波特与魔法石", "J.K.罗琳", "文学故事", 0, ""],
+  ["哈利·波特与密室", "J.K.罗琳", "文学故事", 0, ""],
+  ["哈利·波特与阿兹卡班囚徒", "J.K.罗琳", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·齐天大圣", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·紧箍咒", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·大战红孩儿", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·三借芭蕉扇", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·三打白骨精", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·偷吃人参果", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·流沙河收徒", "吴承恩 原著", "文学故事", 0, ""],
+  ["图说天下·西游记绘本·巧斗黄袍怪", "吴承恩 原著", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·彩虹鸽", "达恩·葛帕·穆克奇", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·吹号手的诺言", "埃里克·凯利", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·木头娃娃的百年旅行", "雷切尔·菲尔德", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·兔子坡", "罗伯特·怀特", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·胡桃木小姐", "卡罗琳·舍温·贝利", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·丛林历险记", "吉卜林", "文学故事", 0, ""],
+  ["跟着教材读·学生课外阅读丛书·草原上的小木屋", "劳拉·英格斯·怀德", "文学故事", 0, ""],
+  ["字的童话（全7册）", "王一梅", "文学故事", 0, ""],
+  ["口袋神探 1·音乐教室的神秘琴声", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 2·三个不在场证明", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 3·黑雨衣大盗的阴谋", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 4·漫画家失约之谜", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 5·消失的千年将军印", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 6·深山古墓迷踪", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 7·第三个嫌疑人", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 8·5号室的谜团", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 9·无人区的脚印", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 10·逃走的幽灵", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 11·最后一难", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 12·福尔摩斯的电光之夜", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 13·黑雨衣大盗的挑战书", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 14·长安谜局", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 15·死而复生的闪电手", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 16·消失的鸡飞飞", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 17·水底的失落之城", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 18·镜中密室", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 19·克隆猫的阴谋", "凯叔", "侦探推理", 0, ""],
+  ["口袋神探 20·黑雨衣大盗的身世之谜", "凯叔", "侦探推理", 0, ""],
+  ["神探虎斑猫 1·喜鹊帮的阴谋", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 2·保卫伦敦塔", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 3·猫咪黄金城", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 4·寻找美人鱼", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 5·蒙娜丽莎失窃案", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 6·古堡的诅咒", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探虎斑猫 7·失落的虎神宝藏", "詹妮弗·格雷", "侦探推理", 0, ""],
+  ["神探迈克狐·侦探大赛篇 4·侦探对决", "多多罗", "侦探推理", 0, ""],
+  ["神探迈克狐·侦探大赛篇 5·黄金大劫案", "多多罗", "侦探推理", 0, ""],
+  ["神探迈克狐·侦探大赛篇 6·黑暗岛的黑夜", "多多罗", "侦探推理", 0, ""],
+  ["大中华寻宝记 1·上海寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 2·北京寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 3·天津寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 4·重庆寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 5·山东寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 6·四川寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 7·湖北寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 8·浙江寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 9·甘肃寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 10·陕西寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 11·江苏寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 12·江西寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 13·云南寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 14·河南寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 15·安徽寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 16·湖南寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 17·广东寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 18·辽宁寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 19·宁夏寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 20·香港寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 21·贵州寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 22·青海寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 23·澳门寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 24·广西寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 25·福建寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 26·河北寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 27·新疆寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 28·海南寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 29·黑龙江寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["大中华寻宝记 30·西藏寻宝记", "孙家裕", "历史人文", 0, ""],
+  ["环球寻宝记 4", "孙家裕", "历史人文", 0, ""],
+  ["神奇校车 5·探寻蝙蝠", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 6·恐龙侦探", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 7·解密岩石", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 8·巡航北极", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 9·逃离巨鲨", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 10·拜访企鹅", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 11·跟踪昆虫", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 12·奇妙的北极", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 13·穿越雷电", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 14·火山之旅", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["神奇校车 15·奋飞的蝴蝶", "乔安娜·柯尔", "科普百科", 0, "图画书版"],
+  ["森林报·春", "维·比安基", "科普百科", 0, "刘君译"],
+  ["森林报·夏", "维·比安基", "科普百科", 0, "刘君译"],
+  ["森林报·秋", "维·比安基", "科普百科", 0, "刘君译"],
+  ["森林报·冬", "维·比安基", "科普百科", 0, "刘君译"],
+  ["世界兵器大百科·雷霆之击", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·长空神鹰", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·海洋霸主", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·陆战之王", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·冲锋枪", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·致命一击", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·火力之王", "王旭", "科普百科", 0, ""],
+  ["世界兵器大百科·近身守卫", "王旭", "科普百科", 0, ""],
+  ["探索神奇的动物世界·昆虫家族", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·鸟王国", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·恐龙大陆", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·野生动物", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·海洋精灵", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·两栖动物", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·爬行动物", "文玉燕", "科普百科", 0, ""],
+  ["探索神奇的动物世界·哺乳动物", "文玉燕", "科普百科", 0, ""],
+  ["中国国家地理百科全书 1·总论·北京天津", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 2·河北山西内蒙古", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 3·辽宁吉林黑龙江", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 4·上海江苏浙江福建", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 5·山东安徽江西", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 6·河南湖北湖南", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 7·广东广西海南重庆", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 8·四川贵州云南西藏", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 9·陕西甘肃青海宁夏", "张妙弟", "科普百科", 0, ""],
+  ["中国国家地理百科全书 10·新疆香港澳门台湾", "张妙弟", "科普百科", 0, ""],
+  ["地球！1·ART地图", "", "科普百科", 0, ""],
+  ["地球！2·SUN太阳", "", "科普百科", 0, ""],
+  ["地球！3·MOON月亮", "", "科普百科", 0, ""],
+  ["地球！4·ATMOSPHERE大气", "", "科普百科", 0, ""],
+  ["地球！5·WATER水", "", "科普百科", 0, ""],
+  ["地球！6·EARTH地壳", "", "科普百科", 0, ""],
+  ["地球！7·WORLD世界", "", "科普百科", 0, ""],
+  ["地球！8·HOMES家园", "", "科普百科", 0, ""],
+  ["DK博物大百科", "", "科普百科", 0, ""],
+  ["DK儿童科学大百科", "", "科普百科", 0, ""],
+  ["DK儿童历史大百科", "", "科普百科", 0, ""],
+  ["DK儿童动物大百科", "", "科普百科", 0, ""],
+  ["DK儿童自然大百科", "", "科普百科", 0, ""],
+  ["DK人类百科", "", "科普百科", 0, ""],
+  ["人体运转的奥秘", "", "科普百科", 0, ""],
+  ["昆虫百科全书", "", "科普百科", 0, ""],
+  ["孩子读得懂的中国地理百科全书", "", "科普百科", 0, ""],
+  ["我的第一本美国国家地理恐龙百科", "", "科普百科", 0, ""],
+  ["我的第一本美国国家地理海洋百科", "", "科普百科", 0, ""],
+  ["给孩子的宇宙启蒙书", "", "科普百科", 0, ""],
+  ["大发明", "", "科普百科", 0, ""],
+  ["游中国", "", "科普百科", 0, ""],
+  ["游世界", "", "科普百科", 0, ""],
+  ["图说天下·这些植物令人着迷", "图说天下", "科普百科", 0, ""],
+  ["图说天下·万物未解之谜", "图说天下", "科普百科", 0, ""],
+  ["图说天下·世界奇迹的背后", "图说天下", "科普百科", 0, ""],
+  ["图说天下·动物简史", "图说天下", "科普百科", 0, ""],
+  ["图说天下·史前怪兽博物馆", "图说天下", "科普百科", 0, ""],
+  ["图说天下·你好，昆虫", "图说天下", "科普百科", 0, ""],
+  ["图说天下·宇宙奥秘极简说明", "图说天下", "科普百科", 0, ""],
+  ["图说天下·你不知道的自然奇观", "图说天下", "科普百科", 0, ""],
+  ["图说天下·这本动物有点不一样", "图说天下", "科普百科", 0, ""],
+  ["图说天下·恐龙去哪了", "图说天下", "科普百科", 0, ""],
+  ["图说天下·这里是地球", "图说天下", "科普百科", 0, ""],
+  ["奇趣动物大百科·第一卷", "图说天下", "科普百科", 0, ""],
+  ["奇趣动物大百科·第二卷", "图说天下", "科普百科", 0, ""],
+  ["奇趣动物大百科·第三卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最想知道的世界之最·第一卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最想知道的世界之最·第二卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最想知道的世界之最·第三卷", "图说天下", "科普百科", 0, ""],
+  ["疯狂恐龙时代·第一卷", "图说天下", "科普百科", 0, ""],
+  ["疯狂恐龙时代·第二卷", "图说天下", "科普百科", 0, ""],
+  ["疯狂恐龙时代·第三卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最爱问的500个为什么·第一卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最爱问的500个为什么·第二卷", "图说天下", "科普百科", 0, ""],
+  ["孩子最爱问的500个为什么·第三卷", "图说天下", "科普百科", 0, ""],
+  ["非遗里的中国·千年国粹", "图说天下", "历史人文", 0, ""],
+  ["非遗里的中国·匠心巧思", "图说天下", "历史人文", 0, ""],
+  ["米吴科学漫画 1·看不见的科学小屋", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 2·奇妙的生物反击", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 3·神秘结构宫", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 4·空气变变变", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 5·金字塔的温室种植", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 6·动物园探案记", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 7·舌尖上的飓风", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 8·吞噬星空的红光", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 9·校园闪电大作战", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 10·狂飙路上的大象", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 11·地下实验室之谜", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 12·万里钢铁大乱斗", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 13·海底城科学冒险", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 14·福尔玛的超级小屋", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 15·火山爆发的大决战", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["米吴科学漫画 16·大反派贝加助于", "米吴", "科普百科", 0, "奇妙万象篇"],
+  ["数学世界历险记 1·被困虚拟数字世界", "", "思维益智", 0, ""],
+  ["数学世界历险记 2·笨人国里的数学天才", "", "思维益智", 0, ""],
+  ["数学世界历险记 3·大魔法师普利亚斯", "", "思维益智", 0, ""],
+  ["数学世界历险记 4·光战士达帕尔", "", "思维益智", 0, ""],
+  ["数学世界历险记 5·黑暗中的怪物", "", "思维益智", 0, ""],
+  ["数学世界历险记 6·来自航天局的客人", "", "思维益智", 0, ""],
+  ["数学世界历险记 7·挑战魔方阵", "", "思维益智", 0, ""],
+  ["数学世界历险记 8·重返现实世界", "", "思维益智", 0, ""],
+  ["科学实验王 11·溶液与浮力", "", "科普百科", 0, ""],
+  ["我是书房猫·疯狂的化学", "", "科普百科", 0, ""],
+  ["我是书房猫·一〇分钟爱上数学", "", "科普百科", 0, ""],
+  ["我是书房猫·这么好玩的物理", "", "科普百科", 0, ""],
+  ["我是书房猫·生物有秘密", "", "科普百科", 0, ""],
+  ["让孩子越玩越聪明的推理思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的逻辑思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的发散思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的形象思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的数字思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的创意思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["让孩子越玩越聪明的图形思维游戏", "文贤阁", "思维益智", 0, ""],
+  ["专注力训练·数字游戏练习 1", "王颖", "思维益智", 0, ""],
+  ["专注力训练·数字游戏练习 2", "王颖", "思维益智", 0, ""],
+  ["专注力训练·数字游戏练习 3", "王颖", "思维益智", 0, ""],
+  ["专注力训练·色彩干扰图案练习", "王颖", "思维益智", 0, ""],
+  ["专注力训练·色彩干扰游戏练习", "王颖", "思维益智", 0, ""],
+  ["专注力训练·趣味游戏练习", "王颖", "思维益智", 0, ""],
+  ["诗词藏在游戏里·超时空地图", "谢茹", "历史人文", 0, ""],
+  ["诗词藏在游戏里·魔法放大镜", "谢茹", "历史人文", 0, ""],
+  ["诗词藏在游戏里·任意穿梭门", "谢茹", "历史人文", 0, ""],
+  ["诗词藏在游戏里·神奇小画笔", "谢茹", "历史人文", 0, ""],
+  ["藏在地图里的古诗词 1", "斯塔熊文化", "历史人文", 0, ""],
+  ["藏在地图里的古诗词 2", "斯塔熊文化", "历史人文", 0, ""],
+  ["藏在地图里的古诗词 3", "斯塔熊文化", "历史人文", 0, ""],
+  ["藏在地图里的古诗词 4", "斯塔熊文化", "历史人文", 0, ""],
+  ["今天开始学诗词·诗词知多少", "谢茹", "历史人文", 0, ""],
+  ["今天开始学诗词·诗词有故事", "谢茹", "历史人文", 0, ""],
+  ["今天开始学诗词·诗词有意思", "谢茹", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·史前至西周", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·春秋", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·战国", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·秦汉", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·三国两晋南北朝", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·隋唐", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·宋辽金", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·元", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·明", "弘丰", "历史人文", 0, ""],
+  ["写给儿童的中华上下五千年·清", "弘丰", "历史人文", 0, ""],
+  ["少年趣味读《史记》·儒林游侠展抱负", "张芳", "历史人文", 0, ""],
+  ["少年趣味读《史记》·骁勇善战振天下", "张芳", "历史人文", 0, ""],
+  ["少年趣味读《史记》·朝臣典范家喻户晓", "张芳", "历史人文", 0, ""],
+  ["少年趣味读《史记》·巧言机变纵横天下", "张芳", "历史人文", 0, ""],
+  ["成语串起中国史", "肖自潜", "历史人文", 0, ""],
+  ["写给孩子的世界地理·上卷", "希利尔", "历史人文", 0, ""],
+  ["写给孩子的世界历史·上卷", "希利尔", "历史人文", 0, ""],
+  ["写给孩子的世界地理·下卷", "希利尔", "历史人文", 0, ""],
+  ["写给孩子的世界历史·下卷", "希利尔", "历史人文", 0, ""],
+  ["世界之最", "", "科普百科", 0, ""],
+  ["世界上下五千年（拼音版）", "弘丰", "历史人文", 0, ""],
+  ["如果历史是一群喵·春秋战国篇", "肥志", "历史人文", 0, ""],
+  ["如果历史是一群喵·盛世大唐篇", "肥志", "历史人文", 0, ""],
+  ["如果历史是一群喵·大明皇朝篇", "肥志", "历史人文", 0, ""],
+  ["如果历史是一群喵·明末清初篇", "肥志", "历史人文", 0, ""],
+  ["给孩子的孙子兵法", "", "历史人文", 0, ""],
+  ["给孩子的三十六计", "", "历史人文", 0, ""],
+  ["神话探秘馆·中国古代神话", "稻草人工作室", "历史人文", 0, ""],
+  ["神话探秘馆·希腊神话故事", "稻草人工作室", "历史人文", 0, ""],
+  ["神话探秘馆·山海经", "稻草人工作室", "历史人文", 0, ""],
+  ["神话探秘馆·世界神话传说", "稻草人工作室", "历史人文", 0, ""],
+  ["中国民间故事", "", "文学故事", 0, ""],
+  ["欧洲民间故事", "", "文学故事", 0, ""],
+  ["非洲民间故事", "宋超 编", "文学故事", 0, ""],
+  ["漫画初中生物提前学·七年级", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中生物提前学·八年级", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中化学提前学·九年级上", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中化学提前学·九年级下", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中物理提前学·八年级", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中物理提前学·九年级上", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中地理提前学·七年级", "开心书童", "教辅学习", 0, ""],
+  ["漫画初中地理提前学·八年级", "开心书童", "教辅学习", 0, ""],
+  ["学而思周周学·初中英语 七年级下册", "学而思教研中心", "教辅学习", 0, ""],
+  ["学而思周周学·初中数学 七年级上册", "学而思教研中心", "教辅学习", 0, ""],
+  ["学而思周周学·小学数学 六年级下册", "学而思教研中心", "教辅学习", 0, ""],
+  ["学而思周周学·小学数学 六年级上册", "学而思教研中心", "教辅学习", 0, ""],
+  ["学而思周周学·小学数学 五年级下册", "学而思教研中心", "教辅学习", 0, ""],
+  ["学而思周周学·小学数学 五年级上册", "学而思教研中心", "教辅学习", 0, ""],
+  ["从零起步学里克里克", "王潇", "教辅学习", 0, ""],
+  ["Songs and Stories Unit 2·Just Wiggle!", "Oxford", "英语读物", 0, ""],
+  ["Songs and Stories Unit 3·Count and Shout!", "Oxford", "英语读物", 0, ""],
+  ["Songs and Stories Unit 4·Yes, I Can!", "Oxford", "英语读物", 0, ""],
+  ["Songs and Stories Unit 5·You and Me", "Oxford", "英语读物", 0, ""],
+  ["神奇校车·桥梁书版·困在网中", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·在蝙蝠洞里", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·鲨鱼奇遇", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·经历暴风雨", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·像螃蟹一样爬", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·冬眠", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·飞离鸟巢", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·北极探险", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·回收利用", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·疯狂的树叶旅行", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·月球漫步", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·丢失的牙齿", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·乘风飞翔", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·雪野迷踪", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·第一次感恩节", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·体验心脏", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·建造自由女神像", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·与恐龙一起飞翔", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["神奇校车·桥梁书版·飞向太空", "乔安娜·柯尔", "科普百科", 0, ""],
+  ["漫画走近王阳明·知行合一", "梁宇", "历史人文", 0, ""],
+  ["漫画走近王阳明·坚定力量", "梁宇", "历史人文", 0, ""],
+  ["漫画走近王阳明·非凡少年", "梁宇", "历史人文", 0, ""],
+  ["漫画走近王阳明·万全谋略", "梁宇", "历史人文", 0, ""],
+  ["漫画走近王阳明·此心光明", "梁宇", "历史人文", 0, ""],
+  ["小猪唏哩呼噜·上", "孙幼军", "文学故事", 1, "注音版"],
+  ["小猪唏哩呼噜·下", "孙幼军", "文学故事", 1, "注音版"],
+  ["小猪唏哩呼噜·唏哩呼噜和他的弟弟", "孙幼军", "文学故事", 1, "注音版"],
+  ["小猪唏哩呼噜·唏哩呼噜和大耳朵", "孙幼军", "文学故事", 1, "注音版"],
+  ["小猪唏哩呼噜·唏哩呼噜和猪八戒", "孙幼军", "文学故事", 1, "注音版"],
+  ["少年趣味读《史记》·开国创业帝王路", "张芳", "历史人文", 1, ""],
+  ["少年趣味读《史记》·一代霸王争天下", "张芳", "历史人文", 1, ""],
+  ["少年趣味读《史记》·一方王侯展才华", "张芳", "历史人文", 1, ""],
+  ["李毓佩数学故事系列·数学司令", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学动物园", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学王国历险记", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学神探006", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学小眼镜", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学西游记", "李毓佩", "思维益智", 1, ""],
+  ["李毓佩数学故事系列·数学智斗记", "李毓佩", "思维益智", 1, ""],
+  ["蓝鲸的眼睛·冰波童话专集", "冰波", "文学故事", 1, ""],
+  ["蓝狐狸的城堡·王一梅童话专集", "王一梅", "文学故事", 1, ""],
+  ["哪吒闹海（全4册）", "上海美术电影制片厂", "文学故事", 0, "任溶溶 主编"],
+  ["大闹天宫（全5册）", "上海美术电影制片厂", "文学故事", 0, "任溶溶 主编"],
+];
+let books = load();
+let sortMode = 'new';
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw !== null){
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    }
+  }catch(e){}
+  const base = Date.now();
+  const init = INITIAL_BOOKS.map((x, i) => ({
+    id: uid(), title: x[0], author: x[1], category: x[2],
+    finished: (Number(x[3]) || 0) > 0, times: Number(x[3]) || 0,
+    note: x[4] || '', createdAt: base - i * 1000
+  }));
+  save();
+  return init;
+}
+function save(){
+  try{
+    localStorage.setItem(KEY, JSON.stringify(books));
+    document.getElementById('save-tip').textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){ toast('保存失败：浏览器存储空间不足或被禁用'); }
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+const CATS = ['科普百科','历史人文','文学故事','侦探推理','思维益智','教辅学习','英语读物','期刊杂志','亲子教育'];
+function allCats(){
+  const s = new Set(CATS);
+  books.forEach(b => { if(b.category) s.add(b.category); });
+  return Array.from(s);
+}
+let catSig = '';
+function syncCatOptions(){
+  const cats = allCats();
+  const sig = cats.join('\u0001');
+  if(sig === catSig) return;
+  catSig = sig;
+  const sel = document.getElementById('cat-filter');
+  const keep = sel.value || 'all';
+  sel.innerHTML = '<option value="all">全部类别</option>' +
+    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  sel.value = (keep === 'all' || cats.includes(keep)) ? keep : 'all';
+}
+function fillCatSelect(el, current, withAll){
+  const keep = (current === undefined || current === null) ? (el.value || (withAll ? 'all' : '')) : current;
+  const cats = allCats();
+  el.innerHTML = (withAll ? '<option value="all">全部类别</option>' : '') +
+    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const valid = withAll ? (keep === 'all' || cats.includes(keep)) : (keep === '' || cats.includes(keep));
+  el.value = valid ? keep : (withAll ? 'all' : (cats[0] || ''));
+}
+function render(){
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const filter = document.getElementById('filter').value;
+  syncCatOptions();
+  const cat = document.getElementById('cat-filter').value || 'all';
+  let list = books.filter(b => {
+    if(filter === 'done' && !b.finished) return false;
+    if(filter === 'undone' && b.finished) return false;
+    if(cat !== 'all' && b.category !== cat) return false;
+    if(!q) return true;
+    return [b.title, b.author, b.category, b.note].some(v => String(v||'').toLowerCase().includes(q));
+  });
+  list.sort((a,b) => {
+    if(sortMode === 'title') return String(a.title).localeCompare(String(b.title),'zh-CN');
+    if(sortMode === 'author') return (a.author ? 0 : 1) - (b.author ? 0 : 1) ||
+      String(a.author||'').localeCompare(String(b.author||''),'zh-CN') ||
+      String(a.title).localeCompare(String(b.title),'zh-CN');
+    if(sortMode === 'times') return (b.times||0) - (a.times||0) || String(a.title).localeCompare(String(b.title),'zh-CN');
+    return (b.createdAt||0) - (a.createdAt||0);
+  });
+
+  document.getElementById('st-total').textContent = books.length;
+  document.getElementById('st-done').textContent = books.filter(b => b.finished).length;
+  document.getElementById('st-undone').textContent = books.filter(b => !b.finished).length;
+  document.getElementById('st-times').textContent = books.reduce((s,b) => s + (Number(b.times)||0), 0);
+
+  document.getElementById('list').innerHTML = list.map(b => {
+    const times = Number(b.times) || 0;
+    const sub = [b.category ? `<span class="bk-cat">${esc(b.category)}</span>` : '',
+                 b.author ? `<span>${esc(b.author)}</span>` : '',
+                 b.note ? `<span>${esc(b.note)}</span>` : ''].filter(Boolean).join('');
+    return `<div class="book-row" data-id="${b.id}">
+      <span class="mark-wrap">
+        <button class="mark ${b.finished ? 'done' : ''}" data-act="toggle" data-id="${b.id}" title="${b.finished ? '已看完，点击改为未看完' : '未看完，点击标记已看完'}">${b.finished ? '✓' : '○'}</button>
+        ${times > 0 ? `<button class="cnt" data-act="inc" data-id="${b.id}" title="已看完 ${times} 遍，点击 +1">${times}</button>` : ''}
+      </span>
+      <div class="bk-main">
+        <div class="bk-title">${esc(b.title)}</div>
+        ${sub ? `<div class="bk-sub">${sub}</div>` : ''}
+      </div>
+      <button class="more" data-act="menu" data-id="${b.id}" title="遍数 / 编辑 / 删除">⋯</button>
+      <div class="bk-actions" data-actions="${b.id}" style="display:none">
+        <span class="times">
+          <button data-act="dec" data-id="${b.id}" title="减一遍">−</button>
+          <b>${times}</b>
+          <button data-act="inc" data-id="${b.id}" title="加一遍">+</button> 遍
+        </span>
+        <button data-act="edit" data-id="${b.id}">编辑</button>
+        <button class="danger" data-act="del" data-id="${b.id}">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  const empty = document.getElementById('empty');
+  empty.style.display = list.length ? 'none' : 'block';
+  document.getElementById('empty-msg').textContent = books.length
+    ? '没有符合条件的书籍，换个关键词或筛选条件试试'
+    : '书架上还没有书，点「添加书籍」或用「批量导入」一次录进来';
+  document.getElementById('btn-add-empty').style.display = books.length ? 'none' : 'inline-block';
+}
+
+function openEdit(id){
+  const b = books.find(x => x.id === id);
+  document.getElementById('edit-title').textContent = b ? '编辑书籍' : '添加书籍';
+  document.getElementById('f-id').value = b ? b.id : '';
+  document.getElementById('f-title').value = b ? b.title : '';
+  document.getElementById('f-author').value = b ? (b.author||'') : '';
+  fillCatSelect(document.getElementById('f-category'), b ? (b.category || CATS[0]) : CATS[0], false);
+  if(b && b.category && !CATS.includes(b.category)) document.getElementById('f-category').value = b.category;
+  document.getElementById('f-finished').checked = b ? !!b.finished : false;
+  document.getElementById('f-times').value = b ? (Number(b.times)||0) : 0;
+  document.getElementById('f-note').value = b ? (b.note||'') : '';
+  document.getElementById('mask-edit').classList.add('show');
+  setTimeout(() => document.getElementById('f-title').focus(), 30);
+}
+function closeEdit(){ document.getElementById('mask-edit').classList.remove('show'); }
+
+function submitEdit(){
+  const title = document.getElementById('f-title').value.trim();
+  if(!title){ toast('书名不能为空'); document.getElementById('f-title').focus(); return; }
+  const finished = document.getElementById('f-finished').checked;
+  let times = Math.max(0, Math.floor(Number(document.getElementById('f-times').value) || 0));
+  if(finished && times === 0) times = 1;
+  const data = {
+    title, author: document.getElementById('f-author').value.trim(),
+    category: document.getElementById('f-category').value.trim(),
+    finished, times, note: document.getElementById('f-note').value.trim()
+  };
+  const id = document.getElementById('f-id').value;
+  if(id){
+    const b = books.find(x => x.id === id);
+    if(b){ Object.assign(b, data, {updatedAt: Date.now()}); }
+    toast('已更新《' + title + '》');
+  }else{
+    books.push(Object.assign({id:uid(), createdAt:Date.now()}, data));
+    toast('已添加《' + title + '》');
+  }
+  save(); render(); closeEdit();
+}
+
+function handleAction(e){
+  const btn = e.target.closest('[data-act]');
+  if(!btn) return;
+  const id = btn.dataset.id, act = btn.dataset.act;
+  if(act === 'menu'){
+    const box = document.querySelector('[data-actions="' + id + '"]');
+    const willShow = box && box.style.display === 'none';
+    document.querySelectorAll('[data-actions]').forEach(x => x.style.display = 'none');
+    if(box) box.style.display = willShow ? 'flex' : 'none';
+    return;
+  }
+  const b = books.find(x => x.id === id);
+  if(!b) return;
+  if(act === 'toggle'){
+    b.finished = !b.finished;
+    if(b.finished && (Number(b.times)||0) === 0) b.times = 1;
+  }else if(act === 'inc'){
+    b.times = (Number(b.times)||0) + 1;
+    if(b.times > 0) b.finished = true;
+  }else if(act === 'dec'){
+    b.times = Math.max(0, (Number(b.times)||0) - 1);
+  }else if(act === 'edit'){
+    openEdit(id); return;
+  }else if(act === 'del'){
+    if(!confirm('确定删除《' + b.title + '》吗？')) return;
+    books = books.filter(x => x.id !== id);
+    toast('已删除《' + b.title + '》');
+  }
+  b.updatedAt = Date.now();
+  save(); render();
+}
+
+function parseLines(text){
+  const added = [];
+  let skipped = 0;
+  text.split(/\r?\n/).forEach(line => {
+    line = line.trim();
+    if(!line) return;
+    const p = line.split('|').map(s => s.trim());
+    const title = p[0];
+    if(!title) return;
+    if(books.some(b => b.title === title) || added.some(b => b.title === title)){ skipped++; return; }
+    const times = Math.max(0, Math.floor(Number(p[3]) || 0));
+    const flag = p[4];
+    let finished = flag ? /^(1|是|已看完|yes|true)$/i.test(flag) : times > 0;
+    if(finished && times === 0) times = 1;
+    added.push({id:uid(), title, author:p[1]||'', category:p[2]||'', finished, times, note:'', createdAt:Date.now()});
+  });
+  return {added, skipped};
+}
+
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(books, null, 2)], {type:'application/json;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '我的书架-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('已导出 ' + books.length + ' 本书');
+}
+
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('filter').addEventListener('change', render);
+document.getElementById('cat-filter').addEventListener('change', render);
+document.getElementById('sort').addEventListener('change', e => { sortMode = e.target.value; render(); });
+document.getElementById('list').addEventListener('click', handleAction);
+document.getElementById('btn-add').addEventListener('click', () => openEdit(''));
+document.getElementById('btn-add-empty').addEventListener('click', () => openEdit(''));
+document.getElementById('btn-edit-cancel').addEventListener('click', closeEdit);
+document.getElementById('btn-edit-save').addEventListener('click', submitEdit);
+document.getElementById('mask-edit').addEventListener('click', e => { if(e.target.id === 'mask-edit') closeEdit(); });
+document.getElementById('f-title').addEventListener('keydown', e => { if(e.key === 'Enter') submitEdit(); });
+
+document.getElementById('btn-batch').addEventListener('click', () => document.getElementById('mask-batch').classList.add('show'));
+document.getElementById('btn-batch-cancel').addEventListener('click', () => document.getElementById('mask-batch').classList.remove('show'));
+document.getElementById('mask-batch').addEventListener('click', e => { if(e.target.id === 'mask-batch') e.target.classList.remove('show'); });
+document.getElementById('btn-batch-run').addEventListener('click', () => {
+  const txt = document.getElementById('batch-text').value.trim();
+  if(!txt){ toast('请先粘贴书单'); return; }
+  const {added, skipped} = parseLines(txt);
+  if(added.length){ books = books.concat(added); save(); render(); }
+  document.getElementById('batch-text').value = '';
+  document.getElementById('mask-batch').classList.remove('show');
+  toast('导入 ' + added.length + ' 本' + (skipped ? '，跳过重复 ' + skipped + ' 本' : ''));
+});
+document.getElementById('batch-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const arr = JSON.parse(reader.result);
+      if(!Array.isArray(arr)) throw new Error('格式不对');
+      let count = 0;
+      arr.forEach(item => {
+        if(!item || !item.title) return;
+        if(books.some(b => b.title === item.title)) return;
+        books.push({
+          id: uid(), title:String(item.title), author:String(item.author||''),
+          category:String(item.category||''), finished:!!item.finished,
+          times:Math.max(0, Math.floor(Number(item.times)||0)),
+          note:String(item.note||''), createdAt:Number(item.createdAt)||Date.now()
+        });
+        count++;
+      });
+      save(); render();
+      document.getElementById('mask-batch').classList.remove('show');
+      toast('从备份恢复 ' + count + ' 本');
+    }catch(err){ toast('JSON 文件格式不对，导入失败'); }
+    e.target.value = '';
+  };
+  reader.readAsText(file);
+});
+document.getElementById('btn-export').addEventListener('click', () => {
+  if(!books.length){ toast('书架是空的，没什么可导出'); return; }
+  exportJSON();
+});
+
+render();
+</script>
+</body>
+</html>
