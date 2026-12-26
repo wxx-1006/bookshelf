@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v10</title>
+<title>我的书架 · v11</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -96,7 +96,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v10 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
+      <div class="sub">v11 · ✓已看完 · 赠/售/弃为书籍去向 · 右上角数字是阅读遍数</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -212,6 +212,13 @@
 
 <script>
 let toastTimer;
+let expandedId = null;   // 当前展开操作区的书 id，render 后保持展开
+let collapseTimer = null;
+function scheduleCollapse(){  // 操作停止 2.5 秒后自动收合
+  clearTimeout(collapseTimer);
+  if(!expandedId) return;
+  collapseTimer = setTimeout(() => { expandedId = null; render(); }, 2500);
+}
 const KEY = 'my_bookshelf_v3';
 const INITIAL_BOOKS = [
   ["意林合订本 2024.1-6", "意林杂志社", "期刊杂志", 0, "意林·总第80卷"],
@@ -1045,7 +1052,7 @@ function render(){
         ${sub ? `<div class="bk-sub">${sub}</div>` : ''}
       </div>
       <button class="more" data-act="menu" data-id="${b.id}" title="遍数 / 编辑 / 书籍去向">⋯</button>
-      <div class="bk-actions" data-actions="${b.id}" style="display:none">
+      <div class="bk-actions" data-actions="${b.id}" style="display:${expandedId === b.id ? 'flex' : 'none'}">
         <span class="times">
           <button data-act="dec" data-id="${b.id}" title="减一遍">−</button>
           <b>${times}</b>
@@ -1110,18 +1117,21 @@ function submitEdit(){
     toast('已添加《' + title + '》');
   }
   save(); render(); closeEdit();
+  scheduleCollapse();
 }
 
 function handleAction(e){
   const btn = e.target.closest('[data-act]');
   // select 的点击只用于打开系统下拉，取值交给 change(handleGone)；若在这里 save+render 会销毁节点，弹层瞬间关闭
-  if(!btn || btn.tagName === 'SELECT') return;
+  if(!btn || btn.tagName === 'SELECT'){ if(btn && btn.tagName === 'SELECT') scheduleCollapse(); return; }
   const id = btn.dataset.id, act = btn.dataset.act;
   if(act === 'menu'){
     const box = document.querySelector('[data-actions="' + id + '"]');
     const willShow = box && box.style.display === 'none';
+    clearTimeout(collapseTimer);
     document.querySelectorAll('[data-actions]').forEach(x => x.style.display = 'none');
     if(box) box.style.display = willShow ? 'flex' : 'none';
+    expandedId = willShow ? id : null;
     return;
   }
   const b = books.find(x => x.id === id);
@@ -1143,6 +1153,7 @@ function handleAction(e){
   }
   b.updatedAt = Date.now();
   save(); render();
+  scheduleCollapse();
 }
 function handleGone(e){
   const sel = e.target.closest('[data-act="gone"]');
@@ -1154,6 +1165,7 @@ function handleGone(e){
   b.goneAt = Date.now();
   b.updatedAt = Date.now();
   save(); render();
+  scheduleCollapse();
   if(g) toast('《' + b.title + '》已标记为' + g);
 }
 
