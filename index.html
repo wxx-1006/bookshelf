@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>我的书架 · v4</title>
+<title>我的书架 · v5</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#fff; --line:#e5e8ee; --text:#1f2329; --muted:#8a919e;
@@ -93,7 +93,7 @@
   <header>
     <div>
       <h1>我的书架</h1>
-      <div class="sub">v4 · 书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
+      <div class="sub">v5 · 书名前的 ✓ 表示已看完，右上角数字是阅读遍数 · 数据自动保存在本机浏览器</div>
     </div>
     <div class="sync-bar">
       <span class="sync-st off" id="sync-status">未开启云同步</span>
@@ -118,7 +118,8 @@
     </select>
     <select id="cat-filter"><option value="all">全部类别</option></select>
     <select id="sort">
-      <option value="title" selected>按书名</option>
+      <option value="status" selected>未看完优先 · 书名</option>
+      <option value="title">按书名</option>
       <option value="new">最近添加</option>
       <option value="author">按作者</option>
       <option value="times">按遍数（多→少）</option>
@@ -679,7 +680,7 @@ const INITIAL_BOOKS = [
 const INIT_KEY = KEY + '_init_count';
 const BASE_V3_COUNT = 440;
 let books = load();
-let sortMode = 'title';
+let sortMode = 'status';
 
 function load(){
   try{
@@ -777,6 +778,8 @@ function render(){
     return [b.title, b.author, b.category, b.note].some(v => String(v||'').toLowerCase().includes(q));
   });
   list.sort((a,b) => {
+    if(sortMode === 'status') return (a.finished ? 1 : 0) - (b.finished ? 1 : 0) ||
+      String(a.title).localeCompare(String(b.title),'zh-CN');
     if(sortMode === 'title') return String(a.title).localeCompare(String(b.title),'zh-CN');
     if(sortMode === 'author') return (a.author ? 0 : 1) - (b.author ? 0 : 1) ||
       String(a.author||'').localeCompare(String(b.author||''),'zh-CN') ||
