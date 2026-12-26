@@ -615,7 +615,38 @@ const INITIAL_BOOKS = [
   ["蓝狐狸的城堡·王一梅童话专集", "王一梅", "文学故事", 1, ""],
   ["哪吒闹海（全4册）", "上海美术电影制片厂", "文学故事", 0, "任溶溶 主编"],
   ["大闹天宫（全5册）", "上海美术电影制片厂", "文学故事", 0, "任溶溶 主编"],
+  ["淘气包马小跳·贪玩老爸", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·轰隆隆老师", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·笨女孩安琪儿", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·四个调皮蛋", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·同桌冤家", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·暑假奇遇", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·天真妈妈", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·漂亮女孩夏林果", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·丁克舅舅", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·宠物集中营", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·小大人丁文涛", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·疯丫头杜真子", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·寻找大熊猫", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·巨人的城堡", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·超级市长", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·跳跳电视台", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·开甲壳虫车的女校长", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·名叫牛皮的插班生", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·侦探小组在行动", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·小英雄和芭蕾公主", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·忠诚的流浪狗", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·白雪公主小剧团", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·孔雀屎咖啡", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·奔跑的放牛班", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·唐家小仙妹", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·和鹦鹉对话的人", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·樱桃小镇", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·妈妈我爱你", "杨红樱", "文学故事", 0, ""],
+  ["淘气包马小跳·七天七夜", "杨红樱", "文学故事", 0, ""],
 ];
+const INIT_KEY = KEY + '_init_count';
+const BASE_V3_COUNT = 440;
 let books = load();
 let sortMode = 'new';
 
@@ -624,7 +655,26 @@ function load(){
     const raw = localStorage.getItem(KEY);
     if(raw !== null){
       const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
+      if(!Array.isArray(arr)) return [];
+      const oldCount = Number(localStorage.getItem(INIT_KEY) || BASE_V3_COUNT);
+      if(oldCount < INITIAL_BOOKS.length){
+        const have = new Set(arr.map(b => b.title));
+        const base = Date.now();
+        INITIAL_BOOKS.slice(oldCount).forEach((x, i) => {
+          if(have.has(x[0])) return;
+          arr.push({
+            id: uid(), title: x[0], author: x[1], category: x[2],
+            finished: (Number(x[3]) || 0) > 0, times: Number(x[3]) || 0,
+            note: x[4] || '', createdAt: base - i * 1000
+          });
+          have.add(x[0]);
+        });
+        try{
+          localStorage.setItem(KEY, JSON.stringify(arr));
+          localStorage.setItem(INIT_KEY, String(INITIAL_BOOKS.length));
+        }catch(e){}
+      }
+      return arr;
     }
   }catch(e){}
   const base = Date.now();
@@ -633,7 +683,10 @@ function load(){
     finished: (Number(x[3]) || 0) > 0, times: Number(x[3]) || 0,
     note: x[4] || '', createdAt: base - i * 1000
   }));
-  save();
+  try{
+    localStorage.setItem(KEY, JSON.stringify(init));
+    localStorage.setItem(INIT_KEY, String(INITIAL_BOOKS.length));
+  }catch(e){}
   return init;
 }
 function save(){
@@ -898,6 +951,7 @@ document.getElementById('btn-export').addEventListener('click', () => {
 });
 
 render();
+save();
 </script>
 </body>
 </html>
